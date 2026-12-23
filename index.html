@@ -1,70 +1,869 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>結帳條碼快速切換</title>
-    <!-- iOS 全螢幕 Web App 設定 -->
+
+    <!-- iPhone 主畫面全螢幕 Web App 設定 -->
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="結帳條碼">
-    <!-- 動態寫入的 180x180 PNG App 圖示 -->
+    <meta name="theme-color" content="#0f766e" id="theme-color-meta">
+
+    <!-- 動態生成的 180x180 PNG App 圖示 -->
     <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="180x180" href="">
     <link id="favicon-link" rel="icon" type="image/png" href="">
-    <!-- 引入 Tailwind CSS -->
-<!-- ... existing code ... -->
-        .animate-card-pop {
-            animation: cardPop 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+
+    <style>
+        :root {
+            --theme-primary: #0f766e;
+            --theme-primary-dark: #0d5e58;
+            --theme-soft: #f0fdfa;
+            --theme-border: #99f6e4;
+            --bg-page: #f1f5f9;
+            --text-main: #0f172a;
+            --text-muted: #64748b;
+            --card-bg: #ffffff;
+            --radius-xl: 24px;
+            --radius-lg: 18px;
+            --radius-md: 12px;
         }
-        /* iPhone 瀏海與底部手勢條安全區域適配 */
-        .safe-top {
-            padding-top: max(1rem, env(safe-area-inset-top));
+
+        /* 7-11 會員模式主題配色 */
+        body.mode-seven {
+            --theme-primary: #ea580c;
+            --theme-primary-dark: #c2410c;
+            --theme-soft: #fff7ed;
+            --theme-border: #fed7aa;
         }
-        .safe-bottom {
-            padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #e2e8f0;
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+        }
+
+        /* 主容器：手機滿版，電腦居中顯示手機比例 */
+        .app-shell {
+            width: 100%;
+            height: 100dvh;
+            max-width: 480px;
+            margin: 0 auto;
+            background-color: var(--bg-page);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            overflow: hidden;
+        }
+
+        @media (min-width: 520px) {
+            body {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .app-shell {
+                height: 820px;
+                max-height: 92dvh;
+                border-radius: 32px;
+                box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2);
+            }
+        }
+
+        /* 頂部狀態與導覽列（適配 iPhone 瀏海安全區域） */
+        .app-header {
+            background-color: var(--theme-primary);
+            color: #ffffff;
+            padding: calc(max(14px, env(safe-area-inset-top))) 16px 14px 16px;
+            transition: background-color 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .header-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 12px;
+        }
+
+        .app-title {
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: 0.5px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .settings-btn {
+            appearance: none;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            background: rgba(255, 255, 255, 0.16);
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 700;
+            padding: 8px 14px;
+            border-radius: 999px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: transform 0.12s ease, background-color 0.15s ease;
+        }
+
+        .settings-btn:active {
+            transform: scale(0.95);
+            background: rgba(255, 255, 255, 0.28);
+        }
+
+        /* 頂部雙分頁切換列 */
+        .tab-bar {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.18);
+            padding: 4px;
+            border-radius: 14px;
+        }
+
+        .tab-btn {
+            appearance: none;
+            border: none;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 15px;
+            font-weight: 700;
+            padding: 10px 8px;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+
+        .tab-btn.active {
+            background: #ffffff;
+            color: var(--theme-primary);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        /* 範例提示條 */
+        .demo-banner {
+            background-color: #fef3c7;
+            color: #92400e;
+            font-size: 13px;
+            font-weight: 600;
+            text-align: center;
+            padding: 10px 16px;
+            border-bottom: 1px solid #fde68a;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+
+        .demo-banner.hidden {
+            display: none;
+        }
+
+        /* 中央條碼展示區 */
+        .main-stage {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            overflow: hidden;
+            touch-action: pan-y;
+        }
+
+        .barcode-card {
+            width: 100%;
+            background: #ffffff;
+            border-radius: var(--radius-xl);
+            border: 3px solid var(--theme-primary);
+            box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+            padding: 20px 16px 24px 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: border-color 0.2s ease;
+            animation: cardPop 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes cardPop {
+            from {
+                opacity: 0.6;
+                transform: scale(0.97);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .mode-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--theme-soft);
+            color: var(--theme-primary);
+            border: 1px solid var(--theme-border);
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 800;
+            margin-bottom: 18px;
+        }
+
+        /* 純白靜區容器，確保超商掃碼槍秒讀 */
+        .barcode-quiet-zone {
+            width: 100%;
+            background: #ffffff;
+            padding: 16px 12px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 150px;
+        }
+
+        .barcode-quiet-zone svg {
+            width: 100%;
+            height: 128px;
+            max-width: 100%;
+            display: block;
+        }
+
+        .barcode-text {
+            margin-top: 14px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: #000000;
+            text-align: center;
+            word-break: break-all;
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .barcode-meta {
+            margin-top: 8px;
+            font-size: 12px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .swipe-hint {
+            margin-top: 14px;
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* 底部單手拇指熱區大按鈕（適配 iPhone 底部橫條） */
+        .app-footer {
+            padding: 12px 16px calc(max(20px, env(safe-area-inset-bottom))) 16px;
+            background: var(--bg-page);
+            flex-shrink: 0;
+        }
+
+        .big-switch-btn {
+            width: 100%;
+            appearance: none;
+            border: none;
+            border-radius: 20px;
+            padding: 20px 18px;
+            font-size: 19px;
+            font-weight: 800;
+            color: #ffffff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
+            transition: transform 0.12s ease, background-color 0.2s ease;
+        }
+
+        /* 按鈕顏色預告「下一個」要切換過去的模式 */
+        .big-switch-btn.to-seven {
+            background: linear-gradient(135deg, #f97316, #ea580c);
+        }
+
+        .big-switch-btn.to-invoice {
+            background: linear-gradient(135deg, #14b8a6, #0f766e);
+        }
+
+        .big-switch-btn:active {
+            transform: scale(0.97);
+        }
+
+        /* 設定彈窗 */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        @media (min-width: 520px) {
+            .modal-backdrop {
+                align-items: center;
+                padding: 16px;
+            }
+        }
+
+        .modal-sheet {
+            width: 100%;
+            max-width: 480px;
+            max-height: 90dvh;
+            background: #ffffff;
+            border-radius: 24px 24px 0 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        @media (min-width: 520px) {
+            .modal-sheet {
+                border-radius: 24px;
+            }
+        }
+
+        .modal-header {
+            padding: 18px 20px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+
+        .modal-title {
+            font-size: 18px;
+            font-weight: 800;
+            margin: 0;
+        }
+
+        .close-btn {
+            appearance: none;
+            border: none;
+            background: #f1f5f9;
+            color: #475569;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-body {
+            padding: 18px 20px calc(max(24px, env(safe-area-inset-bottom))) 20px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .field-label {
+            font-size: 14px;
+            font-weight: 700;
+            color: #1e293b;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .field-hint {
+            font-size: 12px;
+            font-weight: 500;
+            color: #64748b;
+        }
+
+        .text-input, .select-input {
+            width: 100%;
+            padding: 12px 14px;
+            font-size: 16px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            border: 2px solid #cbd5e1;
+            border-radius: 12px;
+            background: #f8fafc;
+            color: #0f172a;
+            outline: none;
+            user-select: text;
+            -webkit-user-select: text;
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .text-input:focus, .select-input:focus {
+            border-color: var(--theme-primary);
+            background: #ffffff;
+        }
+
+        .error-text {
+            color: #dc2626;
+            font-size: 12px;
+            font-weight: 600;
+            min-height: 16px;
+        }
+
+        .btn-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 4px;
+        }
+
+        .btn-primary {
+            appearance: none;
+            border: none;
+            background: #0f766e;
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 800;
+            padding: 14px;
+            border-radius: 14px;
+            cursor: pointer;
+        }
+
+        .btn-danger {
+            appearance: none;
+            border: 1px solid #fecaca;
+            background: #fef2f2;
+            color: #dc2626;
+            font-size: 14px;
+            font-weight: 700;
+            padding: 14px;
+            border-radius: 14px;
+            cursor: pointer;
+        }
+
+        .privacy-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 12px;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #475569;
+        }
+
+        /* 主畫面圖示預覽區塊 */
+        .icon-preview-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .icon-preview-img {
+            width: 56px;
+            height: 56px;
+            border-radius: 13px;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+            flex-shrink: 0;
+            background: #0f172a;
+        }
+
+        .icon-preview-text {
+            font-size: 12px;
+            line-height: 1.45;
+            color: #475569;
+        }
+
+        .icon-preview-title {
+            font-size: 13px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 2px;
+        }
+
+        /* 浮動提示訊息 Toast */
+        .toast {
+            position: fixed;
+            bottom: calc(max(96px, env(safe-area-inset-bottom) + 80px));
+            left: 50%;
+            transform: translateX(-50%) translateY(16px);
+            background: rgba(15, 23, 42, 0.92);
+            color: #ffffff;
+            padding: 10px 18px;
+            border-radius: 999px;
+            font-size: 14px;
+            font-weight: 600;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            z-index: 200;
+            white-space: nowrap;
+        }
+
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
         }
     </style>
 </head>
-<body class="bg-slate-200 sm:flex sm:items-center sm:justify-center min-h-[100dvh] font-sans text-slate-900">
+<body>
 
-    <!-- 主應用程式容器：手機滿版 100dvh，電腦居中呈現手機比例 -->
-    <div id="app-container" class="w-full sm:max-w-md h-[100dvh] sm:h-[820px] sm:max-h-[92dvh] bg-slate-50 sm:rounded-[2rem] sm:shadow-2xl flex flex-col overflow-hidden relative transition-colors duration-200">
+    <div class="app-shell">
+        <!-- 頂部導覽與分頁列 -->
+        <header class="app-header">
+            <div class="header-top">
+                <div class="app-title">
+                    <span>🧾</span>
+                    <span>結帳條碼</span>
+                </div>
+                <button type="button" class="settings-btn" id="open-settings-btn">
+                    <span>⚙️</span>
+                    <span>設定</span>
+                </button>
+            </div>
+            <div class="tab-bar" role="tablist">
+                <button type="button" class="tab-btn active" id="tab-invoice" role="tab" aria-selected="true">雲端發票載具</button>
+                <button type="button" class="tab-btn" id="tab-seven" role="tab" aria-selected="false">7-11 會員條碼</button>
+            </div>
+        </header>
 
-        <!-- 頂部導覽列 -->
-        <header class="px-5 safe-top pb-2 flex items-center justify-between shrink-0">
-            <div class="flex items-center gap-2">
-<!-- ... existing code ... -->
-        <!-- 底部單手拇指熱區：超大切換按鈕 -->
-        <footer class="px-5 pt-2 safe-bottom sm:pb-5 bg-slate-50 shrink-0">
-            <button id="big-toggle-btn" type="button" class="w-full py-5 px-6 rounded-2xl text-white text-lg sm:text-xl font-extrabold shadow-lg active:scale-[0.97] transition-all duration-150 flex items-center justify-center gap-2.5 bg-orange-500 hover:bg-orange-600 shadow-orange-500/25">
-<!-- ... existing code ... -->
-                    <!-- 隱私說明 -->
-                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-500 leading-relaxed">
-                        🔒 所有條碼資料皆儲存於您手機的瀏覽器本機空間 (<code class="font-mono">localStorage</code>)，不會上傳至任何伺服器。
+        <!-- 初次使用範例條碼提示 -->
+        <div class="demo-banner hidden" id="demo-banner">
+            ⚠️ 目前為範例條碼，請點右上角「⚙️ 設定」輸入您的條碼
+        </div>
+
+        <!-- 中央單一高對比條碼顯示區 -->
+        <main class="main-stage" id="swipe-area">
+            <div class="barcode-card" id="barcode-card">
+                <div class="mode-badge" id="mode-badge">🧾 雲端發票載具</div>
+                <div class="barcode-quiet-zone" id="barcode-container" aria-label="條碼圖形"></div>
+                <div class="barcode-text" id="barcode-text">/AB12345</div>
+                <div class="barcode-meta" id="barcode-meta">格式：CODE39</div>
+            </div>
+            <div class="swipe-hint">👆 左右滑動條碼卡片，或點下方大按鈕快速切換</div>
+        </main>
+
+        <!-- 底部單手拇指熱區大按鈕 -->
+        <footer class="app-footer">
+            <button type="button" class="big-switch-btn to-seven" id="big-switch-btn">
+                <span>🔄</span>
+                <span id="big-switch-label">切換至 7-11 會員條碼</span>
+            </button>
+        </footer>
+    </div>
+
+    <!-- 設定彈窗 -->
+    <div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="modal-sheet">
+            <div class="modal-header">
+                <h2 class="modal-title" id="modal-title">⚙️ 條碼設定</h2>
+                <button type="button" class="close-btn" id="close-settings-btn" aria-label="關閉">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="field-group">
+                    <label class="field-label" for="input-invoice">
+                        <span>雲端發票載具</span>
+                        <span class="field-hint">CODE39（自動轉大寫）</span>
+                    </label>
+                    <input type="text" id="input-invoice" class="text-input" placeholder="例如：/AB12345" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                    <div class="error-text" id="error-invoice"></div>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="input-seven">
+                        <span>7-11 會員條碼</span>
+                        <span class="field-hint">OPENPOINT 會員條碼</span>
+                    </label>
+                    <input type="text" id="input-seven" class="text-input" placeholder="例如：1234567890123456" autocomplete="off" spellcheck="false">
+                    <div class="error-text" id="error-seven"></div>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="select-seven-format">
+                        <span>7-11 條碼編碼格式</span>
+                        <span class="field-hint">預設 CODE128</span>
+                    </label>
+                    <select id="select-seven-format" class="select-input">
+                        <option value="CODE128">CODE128（建議，適用多數會員條碼）</option>
+                        <option value="CODE39">CODE39（僅支援大寫英數與部分符號）</option>
+                    </select>
+                </div>
+
+                <div class="btn-row">
+                    <button type="button" class="btn-danger" id="clear-data-btn">🗑️ 清除已存資料</button>
+                    <button type="button" class="btn-primary" id="save-settings-btn">💾 儲存設定</button>
+                </div>
+
+                <div class="privacy-box">
+                    🔒 <strong>本機隱私保護：</strong>您的條碼資料僅儲存於手機瀏覽器的 <code>localStorage</code> 本機空間中，絕不會上傳至任何伺服器，離線狀態也能隨時開啟使用。
+                </div>
+
+                <div class="icon-preview-box">
+                    <img id="icon-preview-img" class="icon-preview-img" alt="iPhone 主畫面圖示預覽">
+                    <div class="icon-preview-text">
+                        <div class="icon-preview-title">📱 iPhone 主畫面圖示預覽</div>
+                        <div>透過 Safari「分享 → 加入主畫面」即可顯示此專屬圖示並全螢幕開啟。</div>
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
-                    <!-- 主畫面圖示預覽 -->
-                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3.5">
-                        <img id="icon-preview-img" alt="主畫面圖示預覽" class="w-14 h-14 rounded-[22%] shadow-md shrink-0 bg-slate-900">
-                        <div class="min-w-0">
-                            <p class="text-xs font-bold text-slate-700">📱 iPhone 主畫面圖示預覽</p>
-                            <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">透過 Safari「分享 → 加入主畫面」即可顯示此專屬圖示並全螢幕開啟。</p>
-                        </div>
-                    </div>
+    <!-- 提示訊息 Toast -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-                    <!-- 操作按鈕列 -->
-<!-- ... existing code ... -->
-                clearDataBtn: document.getElementById('clear-data-btn'),
-                toast: document.getElementById('toast'),
-                appleTouchIconLink: document.getElementById('apple-touch-icon-link'),
-                faviconLink: document.getElementById('favicon-link'),
-                iconPreviewImg: document.getElementById('icon-preview-img')
+    <script>
+        (function () {
+            'use strict';
+
+            /* ============================================================
+               1. 純 JavaScript 離線條碼編碼器（CODE39 & CODE128B）
+               ============================================================ */
+
+            const CODE39_MAP = {
+                '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn',
+                '4': 'nnnwwnnnw', '5': 'wnnwwnnnn', '6': 'nnwwwnnnn', '7': 'nnnwnnwnw',
+                '8': 'wnnwnnwnn', '9': 'nnwwnnwnn', 'A': 'wnnnnwnnw', 'B': 'nnwnnwnnw',
+                'C': 'wnwnnwnnn', 'D': 'nnnnwwnnw', 'E': 'wnnnwwnnn', 'F': 'nnwnwwnnn',
+                'G': 'nnnnnwwnw', 'H': 'wnnnnwwnn', 'I': 'nnwnnwwnn', 'J': 'nnnnwwwnn',
+                'K': 'wnnnnnnww', 'L': 'nnwnnnnww', 'M': 'wnwnnnnwn', 'N': 'nnnnwnnww',
+                'O': 'wnnnwnnwn', 'P': 'nnwnwnnwn', 'Q': 'nnnnnnwww', 'R': 'wnnnnnwwn',
+                'S': 'nnwnnnwwn', 'T': 'nnnnwnwwn', 'U': 'wwnnnnnnw', 'V': 'nwwnnnnnw',
+                'W': 'wwwnnnnnn', 'X': 'nwnnwnnnw', 'Y': 'wwnnwnnnn', 'Z': 'nwwnwnnnn',
+                '-': 'nwnnnnwnw', '.': 'wwnnnnwnn', ' ': 'nwwnnnwnn', '$': 'nwnwnwnnn',
+                '/': 'nwnwnnnwn', '+': 'nwnnnwnwn', '%': 'nnnwnwnwn', '*': 'nwnnwnwnn'
             };
 
+            const CODE128_PATTERNS = [
+                '212222', '222122', '222221', '121223', '121322', '131222', '122213', '122312', '132212', '221213',
+                '221312', '231212', '112232', '122132', '122231', '113222', '123122', '123221', '223211', '221132',
+                '221231', '213212', '223112', '312131', '311222', '321122', '321221', '312212', '322112', '322211',
+                '212123', '212321', '232121', '111323', '131123', '131321', '112313', '132113', '132311', '211313',
+                '231113', '231311', '112133', '112331', '132131', '113123', '113321', '133121', '313121', '211331',
+                '231131', '213113', '213311', '213131', '311123', '311321', '331121', '312113', '312311', '332111',
+                '314111', '221411', '431111', '111224', '111422', '121124', '121421', '141122', '141221', '112214',
+                '112412', '122114', '122411', '142112', '142211', '241211', '221114', '413111', '241112', '134111',
+                '111242', '121142', '121241', '114212', '124112', '124211', '411212', '421112', '421211', '212141',
+                '214121', '412121', '111143', '111341', '131141', '114113', '114311', '411113', '411311', '113141',
+                '114131', '311141', '411131', '211412', '211214', '211232', '2331112'
+            ];
+
             /**
-             * 使用離屏 Canvas 繪製 180x180 高解析 PNG 圖示
-             * 滿版背景不留透明圓角（由 iOS 自動裁切），並動態寫入 apple-touch-icon
+             * 將字串編碼為 CODE39 SVG（含前後靜區與 * 起始/終止碼）
              */
+            function encodeCode39SVG(rawText) {
+                const text = String(rawText || '').toUpperCase().replace(/^\*+|\*+$/g, '');
+                if (!text) return '';
+
+                for (let i = 0; i < text.length; i++) {
+                    if (!CODE39_MAP[text[i]]) {
+                        throw new Error('CODE39 不支援字元：' + text[i]);
+                    }
+                }
+
+                const fullText = '*' + text + '*';
+                const narrow = 2;
+                const wide = 5;
+                const gap = 2;
+                const quietZone = 20;
+                const height = 120;
+
+                let x = quietZone;
+                const rects = [];
+
+                for (let i = 0; i < fullText.length; i++) {
+                    const pattern = CODE39_MAP[fullText[i]];
+                    for (let j = 0; j < pattern.length; j++) {
+                        const width = pattern[j] === 'w' ? wide : narrow;
+                        if (j % 2 === 0) {
+                            rects.push('<rect x="' + x + '" y="0" width="' + width + '" height="' + height + '" fill="#000000"/>');
+                        }
+                        x += width;
+                    }
+                    if (i < fullText.length - 1) {
+                        x += gap;
+                    }
+                }
+
+                const totalWidth = x + quietZone;
+                return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + totalWidth + ' ' + height + '" preserveAspectRatio="none" shape-rendering="crispEdges">'
+                    + '<rect width="' + totalWidth + '" height="' + height + '" fill="#FFFFFF"/>'
+                    + rects.join('')
+                    + '</svg>';
+            }
+
+            /**
+             * 將字串編碼為 CODE128B SVG（支援 ASCII 32~126）
+             */
+            function encodeCode128SVG(rawText) {
+                const text = String(rawText || '');
+                if (!text) return '';
+
+                const codes = [104]; // Start Code B
+                let checksum = 104;
+
+                for (let i = 0; i < text.length; i++) {
+                    const charCode = text.charCodeAt(i);
+                    if (charCode < 32 || charCode > 126) {
+                        throw new Error('CODE128 僅支援標準英數字與半形符號');
+                    }
+                    const val = charCode - 32;
+                    codes.push(val);
+                    checksum += val * (i + 1);
+                }
+
+                codes.push(checksum % 103);
+                codes.push(106); // Stop Code
+
+                const moduleWidth = 2;
+                const quietZone = 20;
+                const height = 120;
+                let x = quietZone;
+                const rects = [];
+
+                for (let i = 0; i < codes.length; i++) {
+                    const pattern = CODE128_PATTERNS[codes[i]];
+                    for (let j = 0; j < pattern.length; j++) {
+                        const width = parseInt(pattern[j], 10) * moduleWidth;
+                        if (j % 2 === 0) {
+                            rects.push('<rect x="' + x + '" y="0" width="' + width + '" height="' + height + '" fill="#000000"/>');
+                        }
+                        x += width;
+                    }
+                }
+
+                const totalWidth = x + quietZone;
+                return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + totalWidth + ' ' + height + '" preserveAspectRatio="none" shape-rendering="crispEdges">'
+                    + '<rect width="' + totalWidth + '" height="' + height + '" fill="#FFFFFF"/>'
+                    + rects.join('')
+                    + '</svg>';
+            }
+
+            /* ============================================================
+               2. 狀態管理與 localStorage 本機儲存
+               ============================================================ */
+
+            const STORAGE_KEY = 'checkout_barcode_switcher_v2';
+            const DEFAULTS = {
+                invoiceCode: '/AB12345',
+                sevenCode: '1234567890123456',
+                sevenFormat: 'CODE128'
+            };
+
+            let state = {
+                activeMode: 'invoice', // 'invoice' | 'seven'
+                invoiceCode: '',
+                sevenCode: '',
+                sevenFormat: 'CODE128',
+                clearPending: false
+            };
+
+            const els = {
+                themeMeta: document.getElementById('theme-color-meta'),
+                appleIconLink: document.getElementById('apple-touch-icon-link'),
+                faviconLink: document.getElementById('favicon-link'),
+                iconPreviewImg: document.getElementById('icon-preview-img'),
+                tabInvoice: document.getElementById('tab-invoice'),
+                tabSeven: document.getElementById('tab-seven'),
+                demoBanner: document.getElementById('demo-banner'),
+                swipeArea: document.getElementById('swipe-area'),
+                barcodeCard: document.getElementById('barcode-card'),
+                modeBadge: document.getElementById('mode-badge'),
+                barcodeContainer: document.getElementById('barcode-container'),
+                barcodeText: document.getElementById('barcode-text'),
+                barcodeMeta: document.getElementById('barcode-meta'),
+                bigSwitchBtn: document.getElementById('big-switch-btn'),
+                bigSwitchLabel: document.getElementById('big-switch-label'),
+                openSettingsBtn: document.getElementById('open-settings-btn'),
+                closeSettingsBtn: document.getElementById('close-settings-btn'),
+                settingsModal: document.getElementById('settings-modal'),
+                inputInvoice: document.getElementById('input-invoice'),
+                inputSeven: document.getElementById('input-seven'),
+                selectSevenFormat: document.getElementById('select-seven-format'),
+                errorInvoice: document.getElementById('error-invoice'),
+                errorSeven: document.getElementById('error-seven'),
+                saveSettingsBtn: document.getElementById('save-settings-btn'),
+                clearDataBtn: document.getElementById('clear-data-btn'),
+                toast: document.getElementById('toast')
+            };
+
+            function loadStorage() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    if (typeof parsed.invoiceCode === 'string') state.invoiceCode = parsed.invoiceCode.trim().toUpperCase();
+                    if (typeof parsed.sevenCode === 'string') state.sevenCode = parsed.sevenCode.trim();
+                    if (parsed.sevenFormat === 'CODE39' || parsed.sevenFormat === 'CODE128') {
+                        state.sevenFormat = parsed.sevenFormat;
+                    }
+                } catch (e) {
+                    // 忽略 localStorage 讀取異常
+                }
+            }
+
+            function saveStorage() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                        invoiceCode: state.invoiceCode,
+                        sevenCode: state.sevenCode,
+                        sevenFormat: state.sevenFormat
+                    }));
+                } catch (e) {
+                    showToast('⚠️ 無法寫入本機儲存空間');
+                }
+            }
+
+            let toastTimer = null;
+            function showToast(message) {
+                els.toast.textContent = message;
+                els.toast.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(function () {
+                    els.toast.classList.remove('show');
+                }, 2200);
+            }
+
+            /* ============================================================
+               3. 離屏 Canvas 生成 180x180 專屬 iPhone 主畫面 PNG 圖示
+               ============================================================ */
+
             function generateAppIcon() {
                 try {
                     const size = 180;
@@ -73,60 +872,48 @@
                     canvas.height = size;
                     const ctx = canvas.getContext('2d');
 
-                    // 1. 滿版質感深藍綠至橘紅對角漸層底色
+                    // 1. 滿版深藍綠至橘紅對角漸層背景（iOS 會自動套用圓角）
                     const bgGrad = ctx.createLinearGradient(0, 0, size, size);
-                    bgGrad.addColorStop(0, '#0f766e');   // 深藍綠 (發票載具色系)
-                    bgGrad.addColorStop(0.52, '#0f172a'); // 深邃科技暗藍
-                    bgGrad.addColorStop(1, '#ea580c');   // 亮橘紅 (7-11 會員色系)
+                    bgGrad.addColorStop(0, '#0f766e');
+                    bgGrad.addColorStop(0.5, '#0f172a');
+                    bgGrad.addColorStop(1, '#ea580c');
                     ctx.fillStyle = bgGrad;
                     ctx.fillRect(0, 0, size, size);
 
-                    // 微弱光暈點綴，增加立體層次
-                    const glow = ctx.createRadialGradient(size * 0.25, size * 0.2, 8, size * 0.25, size * 0.2, size * 0.75);
-                    glow.addColorStop(0, 'rgba(45, 212, 191, 0.28)');
-                    glow.addColorStop(1, 'rgba(45, 212, 191, 0)');
-                    ctx.fillStyle = glow;
-                    ctx.fillRect(0, 0, size, size);
-
-                    // 2. 中央純白圓角卡片（含柔和陰影）
-                    const cardX = 24;
-                    const cardY = 40;
-                    const cardW = 132;
-                    const cardH = 100;
-                    const radius = 18;
-
+                    // 2. 中央純白圓角卡片
+                    const x = 24, y = 40, w = 132, h = 100, r = 18;
                     ctx.save();
                     ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
                     ctx.shadowBlur = 16;
                     ctx.shadowOffsetY = 6;
                     ctx.fillStyle = '#FFFFFF';
                     ctx.beginPath();
-                    ctx.moveTo(cardX + radius, cardY);
-                    ctx.lineTo(cardX + cardW - radius, cardY);
-                    ctx.quadraticCurveTo(cardX + cardW, cardY, cardX + cardW, cardY + radius);
-                    ctx.lineTo(cardX + cardW, cardY + cardH - radius);
-                    ctx.quadraticCurveTo(cardX + cardW, cardY + cardH, cardX + cardW - radius, cardY + cardH);
-                    ctx.lineTo(cardX + radius, cardY + cardH);
-                    ctx.quadraticCurveTo(cardX, cardY + cardH, cardX, cardY + cardH - radius);
-                    ctx.lineTo(cardX, cardY + radius);
-                    ctx.quadraticCurveTo(cardX, cardY, cardX + radius, cardY);
+                    ctx.moveTo(x + r, y);
+                    ctx.lineTo(x + w - r, y);
+                    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+                    ctx.lineTo(x + w, y + h - r);
+                    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+                    ctx.lineTo(x + r, y + h);
+                    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+                    ctx.lineTo(x, y + r);
+                    ctx.quadraticCurveTo(x, y, x + r, y);
                     ctx.closePath();
                     ctx.fill();
                     ctx.restore();
 
-                    // 3. 卡片內俐落黑色條碼線條
+                    // 3. 俐落黑色條碼線條
                     const bars = [
-                        { x: 40, w: 6 }, { x: 50, w: 3 }, { x: 57, w: 8 },
-                        { x: 69, w: 4 }, { x: 77, w: 3 }, { x: 84, w: 7 },
-                        { x: 95, w: 4 }, { x: 103, w: 8 }, { x: 115, w: 3 },
-                        { x: 122, w: 5 }, { x: 131, w: 7 }
+                        { bx: 40, bw: 6 }, { bx: 50, bw: 3 }, { bx: 57, bw: 8 },
+                        { bx: 69, bw: 4 }, { bx: 77, bw: 3 }, { bx: 84, bw: 7 },
+                        { bx: 95, bw: 4 }, { bx: 103, bw: 8 }, { bx: 115, bw: 3 },
+                        { bx: 122, bw: 5 }, { bx: 131, bw: 7 }
                     ];
                     ctx.fillStyle = '#0f172a';
-                    bars.forEach(bar => {
-                        ctx.fillRect(bar.x, 56, bar.w, 68);
+                    bars.forEach(function (bar) {
+                        ctx.fillRect(bar.bx, 56, bar.bw, 68);
                     });
 
-                    // 4. 醒目的亮青至橘紅掃描光束線
+                    // 4. 掃描光束線
                     ctx.save();
                     const beamGrad = ctx.createLinearGradient(16, 90, 164, 90);
                     beamGrad.addColorStop(0, '#2dd4bf');
@@ -138,21 +925,199 @@
                     ctx.fillRect(16, 87, 148, 6);
                     ctx.restore();
 
-                    // 轉為 PNG data URL 並寫入 head 與設定預覽圖
                     const pngDataUrl = canvas.toDataURL('image/png');
-                    if (els.appleTouchIconLink) els.appleTouchIconLink.href = pngDataUrl;
+                    if (els.appleIconLink) els.appleIconLink.href = pngDataUrl;
                     if (els.faviconLink) els.faviconLink.href = pngDataUrl;
                     if (els.iconPreviewImg) els.iconPreviewImg.src = pngDataUrl;
                 } catch (e) {
-                    // 忽略不支援 canvas 的極端環境
+                    // 忽略極端不支援 canvas 的環境
                 }
             }
 
-            /**
-             * 從 localStorage 載入設定，若無資料則回傳範例狀態
-             */
-<!-- ... existing code ... -->
-            // 初始渲染與產生專屬 App 圖示
+            /* ============================================================
+               4. 畫面渲染與切換邏輯
+               ============================================================ */
+
+            function render(animate) {
+                const isInvoice = state.activeMode === 'invoice';
+                const isDemo = isInvoice ? !state.invoiceCode : !state.sevenCode;
+                const codeValue = isInvoice
+                    ? (state.invoiceCode || DEFAULTS.invoiceCode)
+                    : (state.sevenCode || DEFAULTS.sevenCode);
+                const format = isInvoice ? 'CODE39' : state.sevenFormat;
+
+                // 主題切換
+                document.body.classList.toggle('mode-seven', !isInvoice);
+                els.themeMeta.setAttribute('content', isInvoice ? '#0f766e' : '#ea580c');
+
+                // 分頁狀態
+                els.tabInvoice.classList.toggle('active', isInvoice);
+                els.tabInvoice.setAttribute('aria-selected', String(isInvoice));
+                els.tabSeven.classList.toggle('active', !isInvoice);
+                els.tabSeven.setAttribute('aria-selected', String(!isInvoice));
+
+                // 範例提示條
+                els.demoBanner.classList.toggle('hidden', !isDemo);
+
+                // 卡片標籤與文字
+                els.modeBadge.textContent = isInvoice ? '🧾 雲端發票載具' : '🏪 7-11 會員條碼';
+                els.barcodeText.textContent = codeValue;
+                els.barcodeMeta.textContent = '格式：' + format + (isDemo ? '（範例）' : '');
+
+                // 產生 SVG 條碼
+                try {
+                    const svgHtml = format === 'CODE39'
+                        ? encodeCode39SVG(codeValue)
+                        : encodeCode128SVG(codeValue);
+                    els.barcodeContainer.innerHTML = svgHtml;
+                } catch (err) {
+                    els.barcodeContainer.innerHTML = '<div style="color:#dc2626;font-size:14px;font-weight:700;text-align:center;">無法產生條碼：' + err.message + '</div>';
+                }
+
+                // 底部大按鈕文字與配色
+                els.bigSwitchBtn.classList.toggle('to-seven', isInvoice);
+                els.bigSwitchBtn.classList.toggle('to-invoice', !isInvoice);
+                els.bigSwitchLabel.textContent = isInvoice ? '切換至 7-11 會員條碼' : '切換至雲端發票載具';
+
+                // 切換動畫
+                if (animate) {
+                    els.barcodeCard.style.animation = 'none';
+                    void els.barcodeCard.offsetWidth;
+                    els.barcodeCard.style.animation = '';
+                }
+            }
+
+            function switchMode(targetMode) {
+                if (state.activeMode === targetMode) return;
+                state.activeMode = targetMode;
+                render(true);
+            }
+
+            function toggleMode() {
+                switchMode(state.activeMode === 'invoice' ? 'seven' : 'invoice');
+            }
+
+            /* ============================================================
+               5. 設定彈窗與事件綁定
+               ============================================================ */
+
+            function openSettings() {
+                els.inputInvoice.value = state.invoiceCode;
+                els.inputSeven.value = state.sevenCode;
+                els.selectSevenFormat.value = state.sevenFormat;
+                els.errorInvoice.textContent = '';
+                els.errorSeven.textContent = '';
+                resetClearButton();
+                els.settingsModal.classList.add('open');
+            }
+
+            function closeSettings() {
+                els.settingsModal.classList.remove('open');
+                resetClearButton();
+            }
+
+            function resetClearButton() {
+                state.clearPending = false;
+                els.clearDataBtn.textContent = '🗑️ 清除已存資料';
+            }
+
+            function handleSave() {
+                const invVal = els.inputInvoice.value.trim().toUpperCase();
+                const sevenVal = els.inputSeven.value.trim();
+                const sevenFmt = els.selectSevenFormat.value;
+
+                els.errorInvoice.textContent = '';
+                els.errorSeven.textContent = '';
+
+                let hasError = false;
+
+                if (invVal) {
+                    try {
+                        encodeCode39SVG(invVal);
+                    } catch (e) {
+                        els.errorInvoice.textContent = e.message;
+                        hasError = true;
+                    }
+                }
+
+                if (sevenVal) {
+                    try {
+                        if (sevenFmt === 'CODE39') {
+                            encodeCode39SVG(sevenVal.toUpperCase());
+                        } else {
+                            encodeCode128SVG(sevenVal);
+                        }
+                    } catch (e) {
+                        els.errorSeven.textContent = e.message;
+                        hasError = true;
+                    }
+                }
+
+                if (hasError) return;
+
+                state.invoiceCode = invVal;
+                state.sevenCode = sevenFmt === 'CODE39' ? sevenVal.toUpperCase() : sevenVal;
+                state.sevenFormat = sevenFmt;
+                saveStorage();
+                render(true);
+                closeSettings();
+                showToast('✅ 條碼設定已儲存於本機');
+            }
+
+            function handleClear() {
+                if (!state.clearPending) {
+                    state.clearPending = true;
+                    els.clearDataBtn.textContent = '⚠️ 再點一次確認清除';
+                    return;
+                }
+                try {
+                    localStorage.removeItem(STORAGE_KEY);
+                } catch (e) {
+                    // 忽略異常
+                }
+                state.invoiceCode = '';
+                state.sevenCode = '';
+                state.sevenFormat = 'CODE128';
+                render(true);
+                closeSettings();
+                showToast('🗑️ 已清除本機條碼資料');
+            }
+
+            // 綁定點擊事件
+            els.tabInvoice.addEventListener('click', function () { switchMode('invoice'); });
+            els.tabSeven.addEventListener('click', function () { switchMode('seven'); });
+            els.bigSwitchBtn.addEventListener('click', toggleMode);
+            els.openSettingsBtn.addEventListener('click', openSettings);
+            els.demoBanner.addEventListener('click', openSettings);
+            els.closeSettingsBtn.addEventListener('click', closeSettings);
+            els.saveSettingsBtn.addEventListener('click', handleSave);
+            els.clearDataBtn.addEventListener('click', handleClear);
+
+            els.settingsModal.addEventListener('click', function (e) {
+                if (e.target === els.settingsModal) closeSettings();
+            });
+
+            // 支援在條碼卡片上左右滑動切換
+            let touchStartX = 0;
+            let touchStartY = 0;
+
+            els.swipeArea.addEventListener('touchstart', function (e) {
+                if (e.touches.length !== 1) return;
+                touchStartX = e.touches[0].clientX;
+                touchStartY = e.touches[0].clientY;
+            }, { passive: true });
+
+            els.swipeArea.addEventListener('touchend', function (e) {
+                if (!e.changedTouches.length) return;
+                const dx = e.changedTouches[0].clientX - touchStartX;
+                const dy = e.changedTouches[0].clientY - touchStartY;
+                if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                    toggleMode();
+                }
+            }, { passive: true });
+
+            // 初始化
+            loadStorage();
             generateAppIcon();
             render(false);
         })();
