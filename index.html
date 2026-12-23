@@ -1,48 +1,27 @@
-<!DOCTYPE html>
-<html lang="zh-Hant">
+<!-- ... existing code ... -->
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>結帳條碼快速切換</title>
+    <!-- iOS 全螢幕 Web App 設定 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="結帳條碼">
+    <!-- 動態寫入的 180x180 PNG App 圖示 -->
+    <link id="apple-touch-icon-link" rel="apple-touch-icon" sizes="180x180" href="">
+    <link id="favicon-link" rel="icon" type="image/png" href="">
     <!-- 引入 Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- 引入 JsBarcode 條碼產生引擎 -->
-    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
-    <!-- 引入 Inter 與 繁體中文字體 -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        /* 確保手機直向滿版且避免誤觸選取文字 */
-        html, body {
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            -webkit-tap-highlight-color: transparent;
-            user-select: none;
-        }
-        input, select {
-            user-select: text;
-        }
-        /* 條碼切換時的俐落微動畫 */
-        @keyframes cardPop {
-            0% { opacity: 0.4; transform: scale(0.97); }
-            100% { opacity: 1; transform: scale(1); }
-        }
+<!-- ... existing code ... -->
         .animate-card-pop {
             animation: cardPop 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* iPhone 瀏海與底部手勢條安全區域適配 */
+        .safe-top {
+            padding-top: max(1rem, env(safe-area-inset-top));
+        }
+        .safe-bottom {
+            padding-bottom: max(1.5rem, env(safe-area-inset-bottom));
         }
     </style>
 </head>
@@ -52,468 +31,129 @@
     <div id="app-container" class="w-full sm:max-w-md h-[100dvh] sm:h-[820px] sm:max-h-[92dvh] bg-slate-50 sm:rounded-[2rem] sm:shadow-2xl flex flex-col overflow-hidden relative transition-colors duration-200">
 
         <!-- 頂部導覽列 -->
-        <header class="px-5 pt-4 pb-2 flex items-center justify-between shrink-0">
+        <header class="px-5 safe-top pb-2 flex items-center justify-between shrink-0">
             <div class="flex items-center gap-2">
-                <div id="header-dot" class="w-3 h-3 rounded-full bg-teal-500 transition-colors duration-200"></div>
-                <h1 class="text-base font-bold tracking-tight text-slate-700">結帳條碼快切</h1>
-            </div>
-            <button id="open-settings-btn" type="button" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-slate-700 text-sm font-semibold shadow-sm border border-slate-200/80 active:scale-95 transition-transform">
-                <span>⚙️</span>
-                <span>設定</span>
-            </button>
-        </header>
-
-        <!-- 頂部分頁指示標籤 -->
-        <div class="px-5 py-2 shrink-0">
-            <div class="grid grid-cols-2 gap-1.5 p-1.5 bg-slate-200/80 rounded-2xl">
-                <button id="tab-invoice" type="button" class="py-2.5 px-3 rounded-xl text-sm font-bold transition-all duration-150 flex items-center justify-center gap-1.5">
-                    <span>🧾</span>
-                    <span>雲端發票載具</span>
-                </button>
-                <button id="tab-member" type="button" class="py-2.5 px-3 rounded-xl text-sm font-bold transition-all duration-150 flex items-center justify-center gap-1.5">
-                    <span>🏪</span>
-                    <span>7-11 會員條碼</span>
-                </button>
-            </div>
-        </div>
-
-        <!-- 範例模式柔和提示條（設定真實條碼後自動隱藏） -->
-        <div id="demo-banner" class="px-5 pt-1 shrink-0 hidden">
-            <button id="demo-banner-btn" type="button" class="w-full py-2 px-3.5 rounded-xl bg-amber-50 border border-amber-200/90 text-amber-800 text-xs font-semibold flex items-center justify-between active:bg-amber-100 transition-colors">
-                <span class="flex items-center gap-1.5">
-                    <span>💡</span>
-                    <span>目前為範例條碼，點此輸入您的真實條碼</span>
-                </span>
-                <span class="text-amber-600 font-bold">前往設定 ›</span>
-            </button>
-        </div>
-
-        <!-- 中央條碼展示區（一次僅顯示一個條碼，防店員誤掃） -->
-        <main id="barcode-stage" class="flex-1 px-5 py-3 flex flex-col justify-center items-center overflow-hidden">
-            <!-- 條碼主卡片：純白背景確保最高掃描對比度 -->
-            <div id="barcode-card" class="w-full bg-white rounded-3xl shadow-md border-2 border-teal-500 overflow-hidden flex flex-col transition-colors duration-200">
-                
-                <!-- 卡片頂部識別色條與大標題 -->
-                <div id="card-header" class="px-5 py-3.5 bg-teal-600 text-white flex items-center justify-between transition-colors duration-200">
-                    <div class="flex items-center gap-2">
-                        <span id="card-icon" class="text-xl">🧾</span>
-                        <span id="card-title" class="text-lg font-extrabold tracking-wide">雲端發票載具</span>
-                    </div>
-                    <span id="card-format-badge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-white/20 text-white">CODE39</span>
-                </div>
-
-                <!-- 純白條碼靜區 (Quiet Zone) 與高解析 SVG 條碼 -->
-                <div class="bg-[#FFFFFF] px-5 py-8 sm:py-10 flex flex-col items-center justify-center min-h-[220px]">
-                    <!-- SVG 條碼容器 -->
-                    <div id="svg-wrapper" class="w-full flex items-center justify-center">
-                        <svg id="barcode-svg" class="w-full max-w-full h-auto"></svg>
-                    </div>
-                    <!-- 錯誤提示（若使用者輸入不支援的字元） -->
-                    <div id="barcode-error" class="hidden text-center px-4 py-6">
-                        <p class="text-rose-600 font-bold text-sm mb-1">無法產生此格式條碼</p>
-                        <p class="text-slate-500 text-xs">請點擊右上角「設定」確認條碼字元或切換條碼格式。</p>
-                    </div>
-                    <!-- 清晰等寬字體顯示條碼字串 -->
-                    <div id="barcode-text" class="mt-4 font-mono text-2xl sm:text-3xl font-bold tracking-[0.14em] text-black text-center break-all select-all">
-                        /DEMO123
-                    </div>
-                </div>
-
-                <!-- 卡片底部提示 -->
-                <div class="px-5 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400 font-medium">
-                    <span>請將條碼對準掃碼槍</span>
-                    <span id="swipe-hint">可左右滑動或點下方切換</span>
-                </div>
-            </div>
-        </main>
-
+<!-- ... existing code ... -->
         <!-- 底部單手拇指熱區：超大切換按鈕 -->
-        <footer class="px-5 pt-2 pb-6 sm:pb-5 bg-slate-50 shrink-0">
+        <footer class="px-5 pt-2 safe-bottom sm:pb-5 bg-slate-50 shrink-0">
             <button id="big-toggle-btn" type="button" class="w-full py-5 px-6 rounded-2xl text-white text-lg sm:text-xl font-extrabold shadow-lg active:scale-[0.97] transition-all duration-150 flex items-center justify-center gap-2.5 bg-orange-500 hover:bg-orange-600 shadow-orange-500/25">
-                <span id="toggle-btn-text">切換至 7-11 會員條碼</span>
-                <span class="text-2xl leading-none">⇄</span>
-            </button>
-        </footer>
-
-        <!-- 設定視窗 (Modal) -->
-        <div id="settings-modal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden items-end sm:items-center justify-center p-0 sm:p-4">
-            <div class="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]">
-                <!-- Modal 標題列 -->
-                <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                    <h2 class="text-lg font-extrabold text-slate-800 flex items-center gap-2">
-                        <span>⚙️</span>
-                        <span>條碼設定</span>
-                    </h2>
-                    <button id="close-settings-btn" type="button" class="w-9 h-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center font-bold active:scale-90 transition-transform">✕</button>
-                </div>
-
-                <!-- Modal 表單內容 -->
-                <form id="settings-form" class="p-6 space-y-5 overflow-y-auto">
-                    <!-- 雲端發票載具輸入 -->
-                    <div>
-                        <label for="input-invoice" class="block text-sm font-bold text-slate-700 mb-1.5">
-                            🧾 雲端發票載具 <span class="text-xs font-normal text-teal-600">(CODE39)</span>
-                        </label>
-                        <input id="input-invoice" type="text" maxlength="12" placeholder="例如：/ABC1234" autocomplete="off" spellcheck="false"
-                            class="w-full px-4 py-3 rounded-xl border border-slate-300 font-mono text-base font-bold uppercase focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500">
-                        <p class="mt-1 text-xs text-slate-400">台灣財政部手機條碼為「/」開頭共 8 碼，系統會自動轉大寫。</p>
-                    </div>
-
-                    <!-- 7-11 會員條碼輸入 -->
-                    <div>
-                        <label for="input-member" class="block text-sm font-bold text-slate-700 mb-1.5">
-                            🏪 7-11 會員條碼 <span class="text-xs font-normal text-orange-600">(OPENPOINT)</span>
-                        </label>
-                        <input id="input-member" type="text" maxlength="32" placeholder="請輸入會員條碼下方英數字串" autocomplete="off" spellcheck="false"
-                            class="w-full px-4 py-3 rounded-xl border border-slate-300 font-mono text-base font-bold focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500">
-                        <p class="mt-1 text-xs text-slate-400">請僅輸入單純累點的會員條碼，資料僅存於本機瀏覽器。</p>
-                    </div>
-
-                    <!-- 7-11 條碼格式選擇 -->
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label for="select-member-format" class="block text-xs font-bold text-slate-600 mb-1.5">7-11 條碼格式</label>
-                            <select id="select-member-format" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400">
-                                <option value="CODE128">CODE128 (預設)</option>
-                                <option value="CODE39">CODE39</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="select-default-tab" class="block text-xs font-bold text-slate-600 mb-1.5">開啟時預設顯示</label>
-                            <select id="select-default-tab" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-400">
-                                <option value="invoice">雲端發票載具</option>
-                                <option value="member">7-11 會員條碼</option>
-                            </select>
-                        </div>
-                    </div>
-
+<!-- ... existing code ... -->
                     <!-- 隱私說明 -->
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-500 leading-relaxed">
                         🔒 所有條碼資料皆儲存於您手機的瀏覽器本機空間 (<code class="font-mono">localStorage</code>)，不會上傳至任何伺服器。
                     </div>
 
-                    <!-- 操作按鈕列 -->
-                    <div class="pt-1 flex items-center gap-2.5">
-                        <button id="clear-data-btn" type="button" class="px-4 py-3.5 rounded-xl bg-rose-50 text-rose-600 font-bold text-sm active:scale-95 transition-all">
-                            清除資料
-                        </button>
-                        <button type="submit" class="flex-1 py-3.5 px-5 rounded-xl bg-slate-900 text-white font-extrabold text-base shadow-md active:scale-95 transition-transform">
-                            儲存設定
-                        </button>
+                    <!-- 主畫面圖示預覽 -->
+                    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center gap-3.5">
+                        <img id="icon-preview-img" alt="主畫面圖示預覽" class="w-14 h-14 rounded-[22%] shadow-md shrink-0 bg-slate-900">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-700">📱 iPhone 主畫面圖示預覽</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5 leading-snug">透過 Safari「分享 → 加入主畫面」即可顯示此專屬圖示並全螢幕開啟。</p>
+                        </div>
                     </div>
-                </form>
-            </div>
-        </div>
 
-        <!-- 輕量提示訊息 (Toast) -->
-        <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-full bg-slate-900/90 text-white text-sm font-bold shadow-lg pointer-events-none opacity-0 transition-opacity duration-200">
-            設定已儲存
-        </div>
-    </div>
-
-    <script>
-        /**
-         * 結帳條碼快速切換工具 - 核心邏輯
-         * 使用 localStorage 儲存設定，並透過 JsBarcode 繪製高解析 SVG 條碼
-         */
-        (function () {
-            const STORAGE_KEY = 'tw_checkout_barcode_switcher_v1';
-
-            // 預設範例資料
-            const DEMO_DATA = {
-                invoiceCode: '/DEMO123',
-                memberCode: '711MEMBER0001',
-                memberFormat: 'CODE128',
-                defaultTab: 'invoice',
-                isConfigured: false
-            };
-
-            // 應用程式狀態
-            let state = loadState();
-            let currentTab = state.defaultTab || 'invoice';
-            let clearConfirmPending = false;
-            let clearConfirmTimer = null;
-            let toastTimer = null;
-
-            // DOM 元素參考
-            const els = {
-                headerDot: document.getElementById('header-dot'),
-                tabInvoice: document.getElementById('tab-invoice'),
-                tabMember: document.getElementById('tab-member'),
-                demoBanner: document.getElementById('demo-banner'),
-                demoBannerBtn: document.getElementById('demo-banner-btn'),
-                barcodeStage: document.getElementById('barcode-stage'),
-                barcodeCard: document.getElementById('barcode-card'),
-                cardHeader: document.getElementById('card-header'),
-                cardIcon: document.getElementById('card-icon'),
-                cardTitle: document.getElementById('card-title'),
-                cardFormatBadge: document.getElementById('card-format-badge'),
-                svgWrapper: document.getElementById('svg-wrapper'),
-                barcodeSvg: document.getElementById('barcode-svg'),
-                barcodeError: document.getElementById('barcode-error'),
-                barcodeText: document.getElementById('barcode-text'),
-                bigToggleBtn: document.getElementById('big-toggle-btn'),
-                toggleBtnText: document.getElementById('toggle-btn-text'),
-                openSettingsBtn: document.getElementById('open-settings-btn'),
-                closeSettingsBtn: document.getElementById('close-settings-btn'),
-                settingsModal: document.getElementById('settings-modal'),
-                settingsForm: document.getElementById('settings-form'),
-                inputInvoice: document.getElementById('input-invoice'),
-                inputMember: document.getElementById('input-member'),
-                selectMemberFormat: document.getElementById('select-member-format'),
-                selectDefaultTab: document.getElementById('select-default-tab'),
+                    <!-- 操作按鈕列 -->
+<!-- ... existing code ... -->
                 clearDataBtn: document.getElementById('clear-data-btn'),
-                toast: document.getElementById('toast')
+                toast: document.getElementById('toast'),
+                appleTouchIconLink: document.getElementById('apple-touch-icon-link'),
+                faviconLink: document.getElementById('favicon-link'),
+                iconPreviewImg: document.getElementById('icon-preview-img')
             };
+
+            /**
+             * 使用離屏 Canvas 繪製 180x180 高解析 PNG 圖示
+             * 滿版背景不留透明圓角（由 iOS 自動裁切），並動態寫入 apple-touch-icon
+             */
+            function generateAppIcon() {
+                try {
+                    const size = 180;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+
+                    // 1. 滿版質感深藍綠至橘紅對角漸層底色
+                    const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+                    bgGrad.addColorStop(0, '#0f766e');   // 深藍綠 (發票載具色系)
+                    bgGrad.addColorStop(0.52, '#0f172a'); // 深邃科技暗藍
+                    bgGrad.addColorStop(1, '#ea580c');   // 亮橘紅 (7-11 會員色系)
+                    ctx.fillStyle = bgGrad;
+                    ctx.fillRect(0, 0, size, size);
+
+                    // 微弱光暈點綴，增加立體層次
+                    const glow = ctx.createRadialGradient(size * 0.25, size * 0.2, 8, size * 0.25, size * 0.2, size * 0.75);
+                    glow.addColorStop(0, 'rgba(45, 212, 191, 0.28)');
+                    glow.addColorStop(1, 'rgba(45, 212, 191, 0)');
+                    ctx.fillStyle = glow;
+                    ctx.fillRect(0, 0, size, size);
+
+                    // 2. 中央純白圓角卡片（含柔和陰影）
+                    const cardX = 24;
+                    const cardY = 40;
+                    const cardW = 132;
+                    const cardH = 100;
+                    const radius = 18;
+
+                    ctx.save();
+                    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+                    ctx.shadowBlur = 16;
+                    ctx.shadowOffsetY = 6;
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.beginPath();
+                    ctx.moveTo(cardX + radius, cardY);
+                    ctx.lineTo(cardX + cardW - radius, cardY);
+                    ctx.quadraticCurveTo(cardX + cardW, cardY, cardX + cardW, cardY + radius);
+                    ctx.lineTo(cardX + cardW, cardY + cardH - radius);
+                    ctx.quadraticCurveTo(cardX + cardW, cardY + cardH, cardX + cardW - radius, cardY + cardH);
+                    ctx.lineTo(cardX + radius, cardY + cardH);
+                    ctx.quadraticCurveTo(cardX, cardY + cardH, cardX, cardY + cardH - radius);
+                    ctx.lineTo(cardX, cardY + radius);
+                    ctx.quadraticCurveTo(cardX, cardY, cardX + radius, cardY);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+
+                    // 3. 卡片內俐落黑色條碼線條
+                    const bars = [
+                        { x: 40, w: 6 }, { x: 50, w: 3 }, { x: 57, w: 8 },
+                        { x: 69, w: 4 }, { x: 77, w: 3 }, { x: 84, w: 7 },
+                        { x: 95, w: 4 }, { x: 103, w: 8 }, { x: 115, w: 3 },
+                        { x: 122, w: 5 }, { x: 131, w: 7 }
+                    ];
+                    ctx.fillStyle = '#0f172a';
+                    bars.forEach(bar => {
+                        ctx.fillRect(bar.x, 56, bar.w, 68);
+                    });
+
+                    // 4. 醒目的亮青至橘紅掃描光束線
+                    ctx.save();
+                    const beamGrad = ctx.createLinearGradient(16, 90, 164, 90);
+                    beamGrad.addColorStop(0, '#2dd4bf');
+                    beamGrad.addColorStop(0.5, '#f97316');
+                    beamGrad.addColorStop(1, '#ef4444');
+                    ctx.shadowColor = 'rgba(249, 115, 22, 0.85)';
+                    ctx.shadowBlur = 12;
+                    ctx.fillStyle = beamGrad;
+                    ctx.fillRect(16, 87, 148, 6);
+                    ctx.restore();
+
+                    // 轉為 PNG data URL 並寫入 head 與設定預覽圖
+                    const pngDataUrl = canvas.toDataURL('image/png');
+                    if (els.appleTouchIconLink) els.appleTouchIconLink.href = pngDataUrl;
+                    if (els.faviconLink) els.faviconLink.href = pngDataUrl;
+                    if (els.iconPreviewImg) els.iconPreviewImg.src = pngDataUrl;
+                } catch (e) {
+                    // 忽略不支援 canvas 的極端環境
+                }
+            }
 
             /**
              * 從 localStorage 載入設定，若無資料則回傳範例狀態
              */
-            function loadState() {
-                try {
-                    const raw = localStorage.getItem(STORAGE_KEY);
-                    if (!raw) return { ...DEMO_DATA };
-                    const parsed = JSON.parse(raw);
-                    return {
-                        invoiceCode: parsed.invoiceCode || DEMO_DATA.invoiceCode,
-                        memberCode: parsed.memberCode || DEMO_DATA.memberCode,
-                        memberFormat: parsed.memberFormat === 'CODE39' ? 'CODE39' : 'CODE128',
-                        defaultTab: parsed.defaultTab === 'member' ? 'member' : 'invoice',
-                        isConfigured: Boolean(parsed.isConfigured)
-                    };
-                } catch (e) {
-                    return { ...DEMO_DATA };
-                }
-            }
-
-            /**
-             * 將設定寫入 localStorage
-             */
-            function saveState(newState) {
-                state = { ...newState };
-                try {
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-                } catch (e) {
-                    showToast('儲存失敗，請確認瀏覽器儲存權限');
-                }
-            }
-
-            /**
-             * 顯示輕量提示訊息
-             */
-            function showToast(message) {
-                els.toast.textContent = message;
-                els.toast.classList.remove('opacity-0');
-                els.toast.classList.add('opacity-100');
-                clearTimeout(toastTimer);
-                toastTimer = setTimeout(() => {
-                    els.toast.classList.remove('opacity-100');
-                    els.toast.classList.add('opacity-0');
-                }, 2000);
-            }
-
-            /**
-             * 繪製目前分頁對應的條碼與主題樣式
-             */
-            function render(animate = false) {
-                const isInvoice = currentTab === 'invoice';
-                const codeValue = isInvoice ? state.invoiceCode : state.memberCode;
-                const format = isInvoice ? 'CODE39' : state.memberFormat;
-
-                // 顯示或隱藏範例提示條
-                if (state.isConfigured) {
-                    els.demoBanner.classList.add('hidden');
-                } else {
-                    els.demoBanner.classList.remove('hidden');
-                }
-
-                // 更新頂部分頁按鈕樣式
-                if (isInvoice) {
-                    els.tabInvoice.className = 'py-2.5 px-3 rounded-xl text-sm font-extrabold transition-all duration-150 flex items-center justify-center gap-1.5 bg-white text-teal-700 shadow-sm';
-                    els.tabMember.className = 'py-2.5 px-3 rounded-xl text-sm font-bold transition-all duration-150 flex items-center justify-center gap-1.5 text-slate-500 hover:text-slate-700';
-                    els.headerDot.className = 'w-3 h-3 rounded-full bg-teal-500 transition-colors duration-200';
-
-                    // 卡片主題：雲端發票（清新藍綠色）
-                    els.barcodeCard.className = 'w-full bg-white rounded-3xl shadow-md border-2 border-teal-500 overflow-hidden flex flex-col transition-colors duration-200';
-                    els.cardHeader.className = 'px-5 py-3.5 bg-teal-600 text-white flex items-center justify-between transition-colors duration-200';
-                    els.cardIcon.textContent = '🧾';
-                    els.cardTitle.textContent = '雲端發票載具';
-
-                    // 底部大按鈕：引導切換至 7-11 會員（橘紅色系）
-                    els.bigToggleBtn.className = 'w-full py-5 px-6 rounded-2xl text-white text-lg sm:text-xl font-extrabold shadow-lg active:scale-[0.97] transition-all duration-150 flex items-center justify-center gap-2.5 bg-gradient-to-r from-orange-500 to-red-500 shadow-orange-500/25';
-                    els.toggleBtnText.textContent = '切換至 7-11 會員條碼';
-                } else {
-                    els.tabMember.className = 'py-2.5 px-3 rounded-xl text-sm font-extrabold transition-all duration-150 flex items-center justify-center gap-1.5 bg-white text-orange-600 shadow-sm';
-                    els.tabInvoice.className = 'py-2.5 px-3 rounded-xl text-sm font-bold transition-all duration-150 flex items-center justify-center gap-1.5 text-slate-500 hover:text-slate-700';
-                    els.headerDot.className = 'w-3 h-3 rounded-full bg-orange-500 transition-colors duration-200';
-
-                    // 卡片主題：7-11 會員（橘紅與綠色點綴）
-                    els.barcodeCard.className = 'w-full bg-white rounded-3xl shadow-md border-2 border-orange-500 overflow-hidden flex flex-col transition-colors duration-200';
-                    els.cardHeader.className = 'px-5 py-3.5 bg-gradient-to-r from-orange-500 via-red-500 to-emerald-600 text-white flex items-center justify-between transition-colors duration-200';
-                    els.cardIcon.textContent = '🏪';
-                    els.cardTitle.textContent = '7-11 會員條碼';
-
-                    // 底部大按鈕：引導切換至 雲端發票（藍綠色系）
-                    els.bigToggleBtn.className = 'w-full py-5 px-6 rounded-2xl text-white text-lg sm:text-xl font-extrabold shadow-lg active:scale-[0.97] transition-all duration-150 flex items-center justify-center gap-2.5 bg-teal-600 hover:bg-teal-700 shadow-teal-600/25';
-                    els.toggleBtnText.textContent = '切換至 雲端發票載具';
-                }
-
-                // 觸發微動畫
-                if (animate) {
-                    els.barcodeCard.classList.remove('animate-card-pop');
-                    void els.barcodeCard.offsetWidth; // 強制 reflow
-                    els.barcodeCard.classList.add('animate-card-pop');
-                }
-
-                els.cardFormatBadge.textContent = format;
-                els.barcodeText.textContent = codeValue;
-
-                // 使用 JsBarcode 繪製高對比純黑白 SVG 條碼
-                try {
-                    els.barcodeSvg.innerHTML = '';
-                    JsBarcode(els.barcodeSvg, codeValue, {
-                        format: format,
-                        lineColor: '#000000',
-                        background: '#FFFFFF',
-                        width: 2.4,
-                        height: 115,
-                        displayValue: false, // 下方使用自訂清晰等寬字體呈現
-                        margin: 16 // 保留充足的純白靜區 (Quiet Zone)
-                    });
-                    // 確保 SVG 在不同手機寬度下完美等比例縮放
-                    els.barcodeSvg.removeAttribute('width');
-                    els.barcodeSvg.removeAttribute('height');
-                    els.barcodeSvg.style.width = '100%';
-                    els.barcodeSvg.style.maxHeight = '160px';
-
-                    els.svgWrapper.classList.remove('hidden');
-                    els.barcodeError.classList.add('hidden');
-                } catch (err) {
-                    els.svgWrapper.classList.add('hidden');
-                    els.barcodeError.classList.remove('hidden');
-                }
-            }
-
-            /**
-             * 切換分頁
-             */
-            function switchTab(targetTab) {
-                if (currentTab === targetTab) return;
-                currentTab = targetTab;
-                render(true);
-            }
-
-            function toggleTab() {
-                currentTab = currentTab === 'invoice' ? 'member' : 'invoice';
-                render(true);
-            }
-
-            /**
-             * 開啟設定視窗並帶入目前資料
-             */
-            function openSettings() {
-                els.inputInvoice.value = state.isConfigured ? state.invoiceCode : '';
-                els.inputMember.value = state.isConfigured ? state.memberCode : '';
-                els.selectMemberFormat.value = state.memberFormat;
-                els.selectDefaultTab.value = state.defaultTab;
-                resetClearButton();
-
-                els.settingsModal.classList.remove('hidden');
-                els.settingsModal.classList.add('flex');
-            }
-
-            /**
-             * 關閉設定視窗
-             */
-            function closeSettings() {
-                els.settingsModal.classList.add('hidden');
-                els.settingsModal.classList.remove('flex');
-                resetClearButton();
-            }
-
-            function resetClearButton() {
-                clearConfirmPending = false;
-                clearTimeout(clearConfirmTimer);
-                els.clearDataBtn.textContent = '清除資料';
-                els.clearDataBtn.className = 'px-4 py-3.5 rounded-xl bg-rose-50 text-rose-600 font-bold text-sm active:scale-95 transition-all';
-            }
-
-            // 綁定事件監聽
-            els.tabInvoice.addEventListener('click', () => switchTab('invoice'));
-            els.tabMember.addEventListener('click', () => switchTab('member'));
-            els.bigToggleBtn.addEventListener('click', toggleTab);
-            els.openSettingsBtn.addEventListener('click', openSettings);
-            els.demoBannerBtn.addEventListener('click', openSettings);
-            els.closeSettingsBtn.addEventListener('click', closeSettings);
-
-            // 點擊 Modal 背景關閉
-            els.settingsModal.addEventListener('click', (e) => {
-                if (e.target === els.settingsModal) closeSettings();
-            });
-
-            // 雲端發票輸入自動轉大寫
-            els.inputInvoice.addEventListener('input', (e) => {
-                e.target.value = e.target.value.toUpperCase();
-            });
-
-            // 儲存設定表單
-            els.settingsForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-                const invoiceVal = els.inputInvoice.value.trim().toUpperCase();
-                const memberVal = els.inputMember.value.trim();
-                const memberFormat = els.selectMemberFormat.value;
-                const defaultTab = els.selectDefaultTab.value;
-
-                const hasAnyInput = Boolean(invoiceVal || memberVal);
-
-                saveState({
-                    invoiceCode: invoiceVal || DEMO_DATA.invoiceCode,
-                    memberCode: memberVal || DEMO_DATA.memberCode,
-                    memberFormat: memberFormat,
-                    defaultTab: defaultTab,
-                    isConfigured: hasAnyInput
-                });
-
-                currentTab = defaultTab;
-                render(true);
-                closeSettings();
-                showToast('設定已儲存於本機');
-            });
-
-            // 兩段式點擊清除資料（避免使用原生 confirm 彈窗）
-            els.clearDataBtn.addEventListener('click', () => {
-                if (!clearConfirmPending) {
-                    clearConfirmPending = true;
-                    els.clearDataBtn.textContent = '再點一次清除';
-                    els.clearDataBtn.className = 'px-4 py-3.5 rounded-xl bg-rose-600 text-white font-bold text-sm active:scale-95 transition-all';
-                    clearConfirmTimer = setTimeout(resetClearButton, 3000);
-                    return;
-                }
-
-                try {
-                    localStorage.removeItem(STORAGE_KEY);
-                } catch (e) {}
-                state = { ...DEMO_DATA };
-                currentTab = 'invoice';
-                render(true);
-                closeSettings();
-                showToast('已清除並恢復範例條碼');
-            });
-
-            // 支援在條碼卡片上左右滑動切換
-            let touchStartX = 0;
-            els.barcodeStage.addEventListener('touchstart', (e) => {
-                touchStartX = e.changedTouches[0].screenX;
-            }, { passive: true });
-
-            els.barcodeStage.addEventListener('touchend', (e) => {
-                const diffX = e.changedTouches[0].screenX - touchStartX;
-                if (Math.abs(diffX) > 45) {
-                    toggleTab();
-                }
-            }, { passive: true });
-
-            // 初始渲染
+<!-- ... existing code ... -->
+            // 初始渲染與產生專屬 App 圖示
+            generateAppIcon();
             render(false);
         })();
     </script>
